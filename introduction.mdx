@@ -1,0 +1,54 @@
+---
+title: "What is MIDIDMX? Realtime DMX for VRChat over MIDI"
+description: "MIDIDMX is a VRChat UdonSharp package that routes DMX lighting data over MIDI in realtime, replacing the video-based DMX texture locally."
+---
+
+MIDIDMX is a VRChat UdonSharp package that gives light programmers realtime DMX control inside a VRChat world. Instead of rendering a video stream to push DMX data, it routes MIDI messages from your local machine into VRChat, decodes them into DMX channel values using a shader, and temporarily replaces your world's lighting texture — all without affecting what other players see.
+
+<CardGroup cols={2}>
+  <Card title="Shader-based decoding" icon="microchip">
+    DMX channel values are decoded and rendered entirely in a GPU shader, keeping CPU overhead low and updates fast.
+  </Card>
+  <Card title="Automatic texture takeover" icon="image">
+    When your gridnode connects, MIDIDMX replaces the DMX texture automatically. When data stops, it hands the texture back.
+  </Card>
+  <Card title="Works with your existing world" icon="cube">
+    Drop the prefab into any world using VRSL or MDMX. With VideoTXL, no additional configuration is needed.
+  </Card>
+  <Card title="Gridnode protocol" icon="plug">
+    Any compatible gridnode — such as FGrid or HNode — works out of the box. The protocol is open and documented.
+  </Card>
+</CardGroup>
+
+## How it works
+
+When VRChat starts, MIDIDMX listens for MIDI messages on the device you specified in your launch options. Your gridnode software sends a knock sequence of three control messages to authenticate the connection. Once MIDIDMX receives the full knock, it activates.
+
+From that point, the gridnode encodes DMX channel values across MIDI Note On and Note Off messages — packing a 10-bit address and 8-bit value into each event. MIDIDMX accumulates those values in eight 2048-slot data blocks and passes them each frame to a render material. The shader renders the blocks into an internal `RenderTexture`, which replaces the lighting system's DMX video texture via `VRCGraphics.Blit`.
+
+A periodic ping from the gridnode (control value `127`) keeps the connection alive. If pings stop arriving for more than 5 seconds, MIDIDMX deactivates and restores the original texture.
+
+## Supported lighting systems
+
+| Mode | Description |
+|------|-------------|
+| `VRSL` | VR Stage Lighting — standard 4-universe mode |
+| `VRSLNineUniverse` | VRSL extended mode with up to 9 DMX universes |
+| `MDMX` | MDMX lighting system, current layout |
+| `MDMXOld` | MDMX lighting system, legacy layout |
+| `VRSLVertical` | VRSL vertical texture layout variant |
+
+## Local-only operation
+
+MIDIDMX only affects your local client. Other players in the world continue to see whatever the video-based DMX stream provides. This makes it well-suited for live previewing and programming, but not for broadcasting a live show to an audience. A synced mode is tracked in [GitHub issue #2](https://github.com/micksam7/VRC-MIDIDMX/issues/2).
+
+## Get started
+
+<CardGroup cols={2}>
+  <Card title="World builder quickstart" icon="cube" href="/quickstart-world-builders">
+    Add the package to your world and configure your lighting mode.
+  </Card>
+  <Card title="Light programmer quickstart" icon="lightbulb" href="/quickstart-light-programmers">
+    Set up your gridnode, MIDI loopback, and connect to a world.
+  </Card>
+</CardGroup>

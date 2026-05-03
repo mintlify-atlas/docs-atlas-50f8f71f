@@ -1,0 +1,46 @@
+---
+title: "MIDIDMX wire protocol overview for gridnode developers"
+description: "Introduction to the MIDIDMX wire protocol: why MIDI is used, the 19-bit encoding space, buffer constraints, and links to each specification page."
+---
+
+This section is for **gridnode developers** — software authors building applications that send DMX data into VRChat worlds running MIDIDMX. If you are a world builder or light programmer looking to get started, see the [quickstart guides](/quickstart-world-builders) instead.
+
+## Why MIDI
+
+MIDI is currently one of the only ways to deliver real-time data into a VRChat world. OSC support inside worlds is effectively nonexistent in stock VRChat, so MIDI is the practical choice for any low-latency, continuous data stream.
+
+MIDIDMX repurposes the MIDI instrument-control channel as a high-frequency data pipe. VRChat does not care whether a Note On message is ever followed by a Note Off, which is a key property the encoding scheme exploits.
+
+## MIDI's limitations
+
+MIDI was designed for instrument control, not bulk data transfer. Two constraints matter most for MIDIDMX:
+
+- **Low bandwidth.** Each MIDI message carries only 18 usable bits (4-bit channel + 7-bit note + 7-bit velocity), plus one extra bit from Note On vs Note Off type. The encoding scheme squeezes 11 DMX channel bits and 8 value bits into that 19-bit space.
+- **Buffer overflow risk.** VRChat's MIDI buffer holds a maximum of 128 messages. Exceeding that limit causes data loss and potential client crashes. Your gridnode must actively manage the send rate using the watchdog pattern described in [Buffer management](/protocol/buffer-management).
+
+<Warning>
+  Overflowing the VRChat MIDI buffer does not simply drop messages — it can crash the client entirely. Buffer management is not optional.
+</Warning>
+
+## What this section covers
+
+<CardGroup cols={2}>
+  <Card title="Buffer management" icon="gauge" href="/protocol/buffer-management">
+    How to use the watchdog pattern to stay within VRChat's 128-message MIDI buffer limit.
+  </Card>
+  <Card title="Message encoding" icon="code" href="/protocol/message-encoding">
+    How 11-bit DMX channel addresses and 8-bit values are packed into standard MIDI Note On/Off messages.
+  </Card>
+  <Card title="Control messages" icon="sliders" href="/protocol/control-messages">
+    Reference for all MIDI CC control messages: bank switching, buffer clear, and the watchdog.
+  </Card>
+  <Card title="Knocking" icon="door-open" href="/protocol/knocking">
+    The three-value knock sequence that activates MIDIDMX and prevents accidental triggering.
+  </Card>
+  <Card title="Gridnode implementations" icon="plug" href="/protocol/gridnode-implementations">
+    Existing gridnode software that implements the MIDIDMX protocol, with source links.
+  </Card>
+  <Card title="Example code" icon="file-code" href="/protocol/example-code">
+    A complete C# example covering knock, encoding, and buffer-managed data sending.
+  </Card>
+</CardGroup>

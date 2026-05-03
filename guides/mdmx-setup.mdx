@@ -1,0 +1,61 @@
+---
+title: "Configure MIDIDMX for the MDMX lighting system in VRChat"
+description: "Configure MIDIDMX for current MDMX (128×128 grid) or legacy MDMXOld (13×315 grid) mode, including bank switching for rigs over 2048 channels."
+---
+
+MDMX is a DMX lighting system for VRChat that uses a square 128×128 grid layout rather than the rectangular channel grid used by VRSL. MIDIDMX supports two MDMX variants: the current `MDMX` mode and the legacy `MDMXOld` mode retained for compatibility with older worlds.
+
+## MDMX modes
+
+| Mode | Description |
+|------|-------------|
+| `MDMX` | Current MDMX layout. Uses a 128×128 channel grid. |
+| `MDMXOld` | Legacy MDMX layout from Somna. Uses a 13×315 grid for partial VRSL compatibility. |
+
+## Shader channel spacing
+
+The MIDIDMX shader maps UV coordinates to DMX channel numbers using the following constants for MDMX modes:
+
+| Mode | X spacing (`sx`) | Y spacing (`sy`) |
+|------|-----------------|-----------------|
+| MDMX | 128 | 128 |
+| MDMXOld | 13 | 315 |
+
+These values are defined in the shader as `MDMXSPACINGX`, `MDMXSPACINGY`, `MDMX0SPACINGX`, and `MDMX0SPACINGY`.
+
+## How MDMX differs from VRSL
+
+MDMX modes skip the 520-channel separation adjustment that VRSL requires. VRSL arranges its universes with 520-channel boundaries (rather than the standard 512) to leave room for metadata. MDMX uses straightforward sequential channel addressing, so the shader's `getChannel` function omits that correction for `_MODE_MDMX` and `_MODE_MDMX0`.
+
+## Bank switching for large rigs
+
+Each data block holds 2048 channels. If your MDMX rig exceeds 2048 channels you need bank switching, which is supported in the `MDMX` mode (and `VRSLNineUniverse` for VRSL users). Your gridnode sends a control-change message on channel 15, note 127 with a value from 0–7 to select which 2048-channel block (`_Block0` through `_Block7`) subsequent note messages write into. The shader reads all eight blocks and selects the correct one based on the channel address.
+
+<Note>
+  `MDMXOld` does not expose a nine-universe or multi-bank layout. If you need more than 2048 channels, use the current `MDMX` mode.
+</Note>
+
+## Setup steps
+
+<Steps>
+  <Step title="Set the mode in the Inspector">
+    Select the MIDIDMX GameObject. In the **DMX Configuration** section of the Inspector, set **Mode** to `MDMX` for current worlds or `MDMXOld` for legacy compatibility.
+
+    Changing the mode automatically updates the `_Mode` keyword on the **MIDIDMXRenderMat** material.
+  </Step>
+  <Step title="Assign the DMX render texture">
+    Set the **DMXTexture** field to the render texture your MDMX fixtures sample from. MIDIDMX blits its output into this texture every frame while active.
+
+    Unlike VRSL, MDMX does not use a GPU readback component, so you do not need to populate the **vrslReadback** field. Leave it empty.
+  </Step>
+  <Step title="Assign the render material">
+    Confirm the **MIDIDMXRenderMat** field points to the MIDIDMX render material included with the package. This material carries the shader data arrays (`_Block0` through `_Block7`) that the shader samples each frame.
+  </Step>
+  <Step title="Test in-world">
+    Upload your world or use the editor test workflow (see [Test MIDIDMX in the Unity editor](/guides/editor-testing)). When your gridnode connects, the MIDIDMX logo turns green and your MDMX fixtures respond to live DMX values.
+  </Step>
+</Steps>
+
+<Tip>
+  If you are migrating an existing world from `MDMXOld` to `MDMX`, re-patch your fixtures in your lighting software to match the new 128×128 grid layout. The channel numbering is different between the two modes.
+</Tip>

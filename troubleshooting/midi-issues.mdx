@@ -1,0 +1,108 @@
+---
+title: "Diagnose and fix common MIDI connectivity issues in MIDIDMX"
+description: "Resolve common MIDIDMX connectivity problems: loopback startup order, --midi= launch option typos, knock sequence failures, and buffer overflow crashes."
+---
+
+MIDI issues in MIDIDMX are almost always caused by one of three things: the loopback device not being active before VRChat starts, a typo in the launch option, or the knock sequence not being sent. Work through the issues below to identify your specific problem.
+
+<Note>
+  You set the VRChat MIDI device in your Steam or client launch options using the `--midi=<device-name>` flag. In Steam, right-click VRChat → **Properties** → **General** → **Launch Options**. The device name must match your loopback device exactly, including capitalisation.
+</Note>
+
+<AccordionGroup>
+  <Accordion title="MIDI isn't working at all">
+    If MIDIDMX never activates and no MIDI data appears to reach VRChat, check the following:
+
+    1. **Start your loopback device before launching VRChat.** VRChat reads available MIDI devices at startup. If your loopback is not running when VRChat launches, it will not be detected.
+    2. **Verify your `--midi=` launch option.** The device name must be spelled exactly as it appears in your loopback software. Even a single character difference means VRChat will silently ignore it.
+    3. **Disable feedback detection in loopMIDI.** Feedback detection causes loopMIDI to drop messages it considers circular, which breaks the data flow to VRChat.
+
+    ```text
+    # Example launch option — replace with your actual device name
+    --midi=loopMIDI Port
+    ```
+
+    <Warning>
+      The device name comparison is case-sensitive. `loopmidi port` and `loopMIDI Port` are treated as different devices.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="VRChat crashes or behaves strangely after sending MIDI">
+    This is a MIDI buffer overflow. VRChat's MIDI buffer holds a maximum of **128 messages**. Sending more than that without clearing the buffer produces data loss and can crash the client.
+
+    To avoid overflows:
+
+    - **Watch for `MIDIREADY` in the VRChat debug log** before sending each new block of data. MIDIDMX writes `MIDIREADY` every time it receives a watchdog message (CC channel 15, note 127, value 127).
+    - **Send a watchdog message every ~100 MIDI messages.** 100 is the safe threshold before you risk overflowing the 128-message buffer.
+    - **Pause sending until `MIDIREADY` appears.** Your gridnode must monitor the VRChat log and only resume transmission after seeing that confirmation.
+
+    ```csharp
+    // Watchdog message — send this every ~100 messages
+    // CC channel: 15, note: 127, value: 127
+    SendMidiControlChange(channel: 15, number: 127, value: 127);
+    ```
+
+    See [Buffer Management](/protocol/buffer-management) for the full protocol details.
+  </Accordion>
+
+  <Accordion title="MIDIDMX doesn't activate even though MIDI data is flowing">
+    MIDIDMX requires a knock sequence before it accepts any DMX data. This prevents random MIDI devices from accidentally controlling lights in the world.
+
+    The knock sequence is three CC messages sent in order on channel 15, note 127:
+
+    | Order | Value |
+    |-------|-------|
+    | 1st   | 101   |
+    | 2nd   | 120   |
+    | 3rd   | 107   |
+
+    ```csharp
+    // Send these three messages in order before sending any DMX data
+    SendMidiControlChange(channel: 15, number: 127, value: 101);
+    SendMidiControlChange(channel: 15, number: 127, value: 120);
+    SendMidiControlChange(channel: 15, number: 127, value: 107);
+    ```
+
+    If the sequence is interrupted or sent out of order, MIDIDMX resets its knock state and you must start the sequence again from `101`. Ensure your gridnode sends the knock automatically on connection.
+
+    After a successful knock, send a bank select (value `0`), a clear (value `100`), and a watchdog (value `127`) before beginning DMX transmission.
+  </Accordion>
+
+  <Accordion title="Lighting looks wrong or channels are mapped incorrectly">
+    Incorrect channel mapping usually means a mismatch between the `MIDIDMXMode` set on the MIDIDMX component and the lighting system in your scene.
+
+    1. Select the **MIDIDMX** GameObject in the Unity scene hierarchy.
+    2. In the Inspector, check the **Mode** field. The available modes are:
+
+    | Mode              | Use when                                      |
+    |-------------------|-----------------------------------------------|
+    | `VRSL`            | Standard VRSL (up to 4 universes)             |
+    | `VRSLNineUniverse`| VRSL 9 Universe Mode                          |
+    | `MDMX`            | MDMX                                          |
+    | `MDMXOld`         | Older MDMX setups                             |
+    | `VRSLVertical`    | VRSL with vertical texture layout             |
+
+    3. Confirm the mode matches your lighting setup.
+    4. Check that the bank your gridnode is sending to matches the bank selected in MIDIDMX. Bank 0 is the default. If your gridnode sends data to bank 1 but MIDIDMX expects bank 0, channels will appear shifted or wrong.
+
+    <Tip>
+      Bank switching beyond bank 0 requires VRSL 9 Universe Mode or MDMX. Standard VRSL only supports a single bank.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="loopMIDI feedback detection causes dropped messages">
+    loopMIDI includes a feedback detection feature that drops MIDI messages it identifies as looping back into the same port they originated from. Because MIDIDMX routes data through a loopback intentionally, this feature incorrectly discards valid messages.
+
+    To disable it:
+
+    1. Open **loopMIDI**.
+    2. Click the **gear icon** (settings) next to your loopback port.
+    3. Uncheck **Feedback Detection**.
+
+    <Warning>
+      Some MIDI loopback applications do not support disabling feedback detection. If yours does not, switch to loopMIDI, which supports this setting.
+    </Warning>
+
+    Once disabled, restart your gridnode software so it reconnects cleanly through the loopback.
+  </Accordion>
+</AccordionGroup>

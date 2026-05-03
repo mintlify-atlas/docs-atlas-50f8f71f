@@ -1,133 +1,60 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "MIDIDMX: Realtime DMX lighting control for VRChat worlds"
+description: "MIDIDMX bridges DMX lighting software and VRChat worlds using MIDI, giving light programmers realtime control without encoding a video stream."
 ---
 
-## Setting up
+MIDIDMX is a VRChat UdonSharp package that bridges DMX lighting control software and VRChat worlds using MIDI as a low-latency transmission channel. Whether you're a world builder integrating lighting support or a light programmer doing live DMX previews, MIDIDMX handles the plumbing automatically.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="World builder quickstart" icon="cube" href="/quickstart-world-builders">
+    Add MIDIDMX to your VRChat world using the VCC package manager.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Light programmer quickstart" icon="lightbulb" href="/quickstart-light-programmers">
+    Set up your gridnode, MIDI loopback, and start sending DMX data.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="VRSL setup guide" icon="gear" href="/guides/vrsl-setup">
+    Configure MIDIDMX to work with VR Stage Lighting (VRSL).
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Protocol reference" icon="book" href="/protocol/overview">
+    Learn how MIDIDMX encodes DMX data over MIDI for gridnode developers.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## How it works
 
-Everything you need to create world-class documentation.
+MIDIDMX receives MIDI messages inside VRChat and decodes them into DMX channel values. It uses a custom shader to render those values into a DMX texture, then automatically replaces the lighting system's video texture with its own for as long as data is flowing.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+When a compatible gridnode stops sending data, MIDIDMX releases the texture and your world returns to normal video-based lighting.
 
-## Make your content agent ready
+<Steps>
+  <Step title="Install MIDIDMX in your world">
+    Add the package via the [VRChat Creator Companion](https://vpm.micksam7.com/) and drop the prefab into your scene.
+  </Step>
+  <Step title="Set up your gridnode">
+    Use a compatible gridnode application such as [FGrid](https://github.com/furality/furality-grid-node) or [HNode](https://github.com/Happyrobot33/HNode) on your local machine.
+  </Step>
+  <Step title="Configure MIDI loopback">
+    Install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) and launch VRChat with `--midi=<device-name>`. Disable feedback detection in loopMIDI.
+  </Step>
+  <Step title="Start sending DMX">
+    Your gridnode connects automatically via the knock sequence. MIDIDMX takes over the DMX texture and your lights respond in realtime.
+  </Step>
+</Steps>
 
-Make your docs work for humans and AI agents alike.
+## Supported lighting systems
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
+<CardGroup cols={3}>
+  <Card title="VRSL" icon="star" href="/guides/vrsl-setup">
+    VR Stage Lighting — standard 4-universe mode.
   </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
+  <Card title="VRSL 9 Universe" icon="stars" href="/guides/vrsl-setup">
+    VRSL extended mode with up to 9 DMX universes.
   </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
+  <Card title="MDMX" icon="bolt" href="/guides/mdmx-setup">
+    MDMX lighting system with 128×128 grid layout.
   </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
+</CardGroup>
 
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+MIDIDMX provides local-only realtime control. Other players in the world continue to see the video-synced VRSL stream. A synced mode may be added in a future release.
+</Note>

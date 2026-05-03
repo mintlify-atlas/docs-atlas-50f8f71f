@@ -1,0 +1,72 @@
+---
+title: "MIDIDMX frequently asked questions and common answers"
+description: "Answers covering editor testing, sync limitations, compatible gridnodes, VideoTXL integration, channel capacity, and watchdog timeout behavior."
+---
+
+These are the most common questions about MIDIDMX. If your question isn't answered here, open an issue on the [GitHub repository](https://github.com/micksam7/VRC-MIDIDMX).
+
+<AccordionGroup>
+  <Accordion title="How do I use MIDIDMX in the Unity editor?">
+    You can test MIDIDMX without uploading to VRChat if your gridnode supports editor log watching:
+
+    1. In Unity, open **VRChat SDK → Utilities → Midi**.
+    2. Select your loopback device as the input MIDI device.
+    3. Enter Play mode. Your gridnode will watch the Unity Editor log for `MIDIREADY` the same way it watches the VRChat client log.
+
+    Not all gridnodes support editor log watching. Check your gridnode's documentation to confirm.
+  </Accordion>
+
+  <Accordion title="Is MIDIDMX synced for all players in the world?">
+    No. MIDIDMX is local-only. Only the person running the gridnode on their machine sees the realtime MIDI-driven lighting. All other players in the world continue to see the video-based VRSL stream as normal.
+
+    A synced mode may be added in the future if there is enough demand — you can follow or upvote the [tracking issue on GitHub](https://github.com/micksam7/VRC-MIDIDMX/issues/2).
+  </Accordion>
+
+  <Accordion title="What gridnodes are compatible with MIDIDMX?">
+    Any gridnode that implements the MIDIDMX protocol works. Known compatible gridnodes include:
+
+    - **FGrid** — [github.com/furality/furality-grid-node](https://github.com/furality/furality-grid-node)
+    - **HNode** — [github.com/Happyrobot33/HNode](https://github.com/Happyrobot33/HNode)
+
+    If you are building your own gridnode, the full protocol specification is in the [Protocol Reference](/protocol/overview). HNode's implementation is a useful reference: [MIDIDMX.cs](https://github.com/Happyrobot33/HNode/blob/main/Assets/Plugin/Exporters/MIDIDMX.cs).
+  </Accordion>
+
+  <Accordion title="Can I use MIDIDMX with VideoTXL?">
+    Yes. MIDIDMX has built-in support for VideoTXL. Drop the MIDIDMX prefab into your scene alongside VideoTXL and upload — no additional configuration is needed. MIDIDMX automatically takes over the DMX render texture when a compatible gridnode connects and releases it when MIDI data stops.
+
+    For other video player setups, a toggle or custom integration may be required. If you run into a case that isn't handled automatically, open an issue or pull request on the repository.
+  </Accordion>
+
+  <Accordion title="How many DMX channels can MIDIDMX handle?">
+    Each bank holds up to **2048 DMX channels** (11 address bits per MIDI message). MIDIDMX supports **8 banks**, giving a maximum of **16,384 total channels**.
+
+    | Banks used | Total channels |
+    |-----------|----------------|
+    | 1 (bank 0) | 2,048          |
+    | 8 (banks 0–7) | 16,384      |
+
+    Bank switching is performed with a CC message on channel 15, note 127, and a value of `0` through `7`. Accessing more than one bank requires **VRSL 9 Universe Mode** or **MDMX** — standard VRSL does not support multi-bank operation.
+
+    See [Control Messages](/protocol/control-messages) for the full bank-switching specification.
+  </Accordion>
+
+  <Accordion title="Does MIDIDMX replace VRSL's video texture?">
+    Yes — when MIDIDMX is active, it replaces the DMX render texture that VRSL (or MDMX) normally reads from the video stream. Your lighting fixtures respond to the realtime MIDI data instead of the video frame.
+
+    When MIDIDMX deactivates — either because no gridnode has knocked, or because the watchdog ping has not been received within 5 seconds — it releases the render texture and the video-based DMX stream takes over again automatically. The transition is seamless.
+  </Accordion>
+
+  <Accordion title="What happens if MIDI data stops flowing?">
+    MIDIDMX monitors for a watchdog ping (CC channel 15, note 127, value 127) on every frame. If no watchdog message is received within **5 seconds** (`Time.fixedTime - 5`), MIDIDMX treats the connection as lost and deactivates.
+
+    When deactivated, MIDIDMX:
+    - Releases the DMX render texture back to the video stream.
+    - Resets the knock state, requiring a new knock sequence before it can be reactivated.
+
+    To stay active, your gridnode must send a watchdog message at least once every 5 seconds, and must receive a `MIDIREADY` acknowledgement from the VRChat log before sending the next block of data.
+
+    <Tip>
+      Sending a watchdog every ~100 messages keeps you well within the 5-second window while also preventing buffer overflow.
+    </Tip>
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,85 @@
+{
+  "projectType": "general",
+  "projectName": "MIDIDMX",
+  "projectDescription": "A VRChat UdonSharp package that enables realtime DMX lighting control inside VRChat worlds using MIDI as a transmission medium.",
+  "theme": "aspen",
+  "primaryColor": "#7C3AED",
+  "lightColor": "#A78BFA",
+  "darkColor": "#4C1D95",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart-world-builders",
+              "quickstart-light-programmers"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/vrsl-setup",
+              "guides/mdmx-setup",
+              "guides/multi-input-masking",
+              "guides/editor-testing",
+              "guides/udon-api"
+            ]
+          },
+          {
+            "group": "Troubleshooting",
+            "pages": [
+              "troubleshooting/midi-issues",
+              "troubleshooting/faq"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Protocol Reference",
+        "groups": [
+          {
+            "group": "MIDIDMX Protocol",
+            "pages": [
+              "protocol/overview",
+              "protocol/buffer-management",
+              "protocol/message-encoding",
+              "protocol/control-messages",
+              "protocol/knocking"
+            ]
+          },
+          {
+            "group": "Implementations",
+            "pages": [
+              "protocol/gridnode-implementations",
+              "protocol/example-code"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Realtime DMX control over MIDI in VRChat worlds",
+    "Supports VRSL, VRSL 9 Universe Mode, and MDMX lighting systems",
+    "Automatic texture replacement when a compatible gridnode connects",
+    "Multi-input data masking for blending multiple DMX sources",
+    "Udon API for connection state callbacks",
+    "Up to 16,384 DMX channels via bank switching (8 banks × 2048 channels)",
+    "Shader-based DMX texture generation for minimal CPU overhead",
+    "Knock-based activation to prevent unintended triggering"
+  ],
+  "publicApiSurface": [
+    "MIDIDMX.GetState() — Returns current active/inactive connection state",
+    "_RegisterEvent(Component obj, string callback) — Register a callback for state changes",
+    "MIDIDMXMode enum — VRSL, VRSLNineUniverse, MDMX, MDMXOld, VRSLVertical",
+    "MIDIDMX.enableMask — Toggle multi-input masking",
+    "MaskSwitcher._Toggle() — Toggle masking at runtime via Udon",
+    "Control message 100 — Clear world buffer",
+    "Control message 127 — Watchdog/Acknowledge",
+    "Knock sequence 101, 120, 107 — Enable MIDIDMX"
+  ]
+}

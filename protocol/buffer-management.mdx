@@ -1,0 +1,84 @@
+---
+title: "MIDI buffer management for MIDIDMX gridnode senders"
+description: "Prevent buffer overflow and VRChat crashes by batching DMX updates to ~100 messages and using the watchdog/MIDIREADY round-trip pattern."
+---
+
+Buffer management is the most critical responsibility of any MIDIDMX-compatible gridnode. Getting it wrong doesn't just drop frames — it can crash the VRChat client of anyone in the world.
+
+## The VRChat MIDI buffer
+
+VRChat's MIDI subsystem holds a maximum of **128 messages** in its internal buffer. Every MIDI message your gridnode sends — Note On, Note Off, and Control Change alike — counts toward this limit.
+
+Because MIDIDMX encodes one DMX channel update per MIDI message, a single full-universe update of 512 channels already exceeds the buffer four times over. You cannot send all updates at once. You must batch your sends and wait for VRChat to drain the buffer between batches.
+
+<Warning>
+  Overflowing the MIDI buffer causes data loss and possible VRChat client crashes. This is a known issue with VRChat's PortMIDI C# adapter. Do not rely on the buffer absorbing bursts — always use the watchdog pattern.
+</Warning>
+
+## The watchdog pattern
+
+MIDIDMX implements a round-trip acknowledgement mechanism to let your gridnode know when VRChat is ready to accept more data.
+
+**How it works:**
+
+1. Your gridnode sends a batch of DMX data messages (up to ~100 MIDI messages).
+2. Your gridnode sends a **watchdog message**: a MIDI Control Change on channel `15`, note `127`, value `127`.
+3. MIDIDMX receives the watchdog and writes `MIDIREADY` to the VRChat debug log.
+4. Your gridnode watches the VRChat debug log file and **pauses** until it sees a new `MIDIREADY` line.
+5. Once `MIDIREADY` appears, the buffer has been drained and you can safely send the next batch.
+
+```csharp
+// Pseudocode: watchdog send-and-wait loop
+const int BATCH_SIZE = 100;
+int sent = 0;
+
+foreach (var update in dmxUpdates)
+{
+    SendMidiNoteOn(channel, note, velocity); // encoded DMX update
+    sent++;
+
+    if (sent >= BATCH_SIZE)
+    {
+        // Issue watchdog
+        SendMidiControlChange(15, 127, 127);
+
+        // Block until MIDIREADY appears in VRChat log
+        WaitForLogLine("MIDIREADY");
+
+        sent = 0;
+    }
+}
+
+// Final watchdog after last partial batch
+if (sent > 0)
+{
+    SendMidiControlChange(15, 127, 127);
+    WaitForLogLine("MIDIREADY");
+}
+```
+
+## Recommended batch size
+
+Send no more than **~100 MIDI messages** before issuing a watchdog. This leaves headroom in the 128-message buffer for any latency between your send and VRChat's drain, and accounts for control messages (bank switches, etc.) that also consume buffer space.
+
+## How MIDIDMX detects stream health
+
+MIDIDMX tracks the timestamp of the last received watchdog message in `lastUpdate`. In its `Update()` loop, it checks whether `lastUpdate` is within the past **5 seconds**:
+
+```csharp
+if (state && lastUpdate > Time.fixedTime - 5)
+{
+    // Active: render DMX data to texture
+}
+else
+{
+    // Inactive: release texture, reset to video-based lighting
+    MidiEnd();
+}
+```
+
+If your gridnode stops sending watchdog messages for 5 seconds, MIDIDMX deactivates and returns the world to its normal video-based DMX texture. Your gridnode must send a new watchdog at least once every 5 seconds to keep MIDIDMX active, even if DMX values are not changing.
+
+<Tip>
+  Send a watchdog at the end of every data batch regardless of size, not just when you hit 100 messages. This keeps the 5-second liveness timer ticking even during low-activity periods.
+</Tip>

@@ -1,0 +1,99 @@
+---
+title: "Blend DMX sources with MIDIDMX multi-input masking"
+description: "Use MIDIDMX's mask texture to lerp between live MIDI-driven DMX data and a stored video texture, enabling layered lighting control."
+---
+
+Multi-input masking lets you blend DMX data from multiple sources into the single texture your lighting fixtures read. When masking is active, MIDIDMX uses a mask texture's red channel to lerp between the incoming MIDIDMX data and a stored DMX texture — the same one your video player or other automation system writes to. This means you can layer MIDI-driven cues on top of pre-recorded or synced content.
+
+## How masking works
+
+When `enableMask` is `true` and a valid mask texture is selected, MIDIDMX:
+
+1. Blits the current **DMXTexture** through an optional **conversionMat** conversion material into an internal texture.
+2. Blits that internal texture into the output using the MIDIDMX render material, which lerps per-pixel between MIDIDMX's computed DMX values and the stored texture using the red channel of the mask.
+3. Copies the result back into **DMXTexture**.
+
+When `enableMask` is `false`, MIDIDMX writes its DMX output directly without consulting the stored texture.
+
+The lerp in the shader is:
+
+```hlsl
+float mask = tex2Dlod(_MaskingTex, float4(i.uv, 0, 0)).r * _MaskingEnable;
+col = lerp(col, tex2Dlod(_MainTex, float4(i.uv, 0, 0)), mask);
+```
+
+A mask pixel value of `1.0` (white) means the stored texture wins; `0.0` (black) means MIDIDMX data wins.
+
+## Masking fields on the MIDIDMX component
+
+<ParamField path="enableMask" type="bool">
+  Set to `true` to enable multi-input masking. Can be toggled at runtime. When `false`, MIDIDMX writes its output directly without reading from the stored texture.
+</ParamField>
+
+<ParamField path="masks" type="Texture[]">
+  Array of mask textures. The red channel of each texture controls the blend ratio per pixel.
+</ParamField>
+
+<ParamField path="maskIndex" type="uint">
+  Index into the `masks` array. Change this at runtime to switch between different mask layouts.
+</ParamField>
+
+<ParamField path="conversionMat" type="Material">
+  Optional material applied to the DMX texture before blending. Use this if your stored texture needs a format conversion before it can be used as a blend source.
+</ParamField>
+
+## MaskSwitcher component
+
+`MaskSwitcher` is a companion UdonSharp behaviour that provides a one-button runtime toggle for `enableMask`. Attach it to any GameObject and wire up a UI button.
+
+```csharp
+[UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+public class MaskSwitcher : UdonSharpBehaviour
+{
+    public MIDIDMX mididmx;
+    public Button toggleUI;
+
+    public void _Toggle()
+    {
+        mididmx.enableMask = !mididmx.enableMask;
+
+        if (mididmx.enableMask)
+        {
+            if (toggleUI != null)
+                toggleUI.GetComponent<Image>().color = Color.green;
+        }
+        else
+        {
+            if (toggleUI != null)
+                toggleUI.GetComponent<Image>().color = Color.grey;
+        }
+    }
+}
+```
+
+When `_Toggle()` is called, the button image turns green while masking is active and grey when it is off.
+
+## Setup
+
+<Steps>
+  <Step title="Prepare your mask textures">
+    Create one or more grayscale textures where white pixels indicate areas where the stored DMX texture takes priority and black pixels indicate areas where MIDIDMX data takes priority. Import them into your Unity project.
+  </Step>
+  <Step title="Configure the masks array in the Inspector">
+    Select the MIDIDMX GameObject. In the **Multi-Input Data Masking** section, add your mask textures to the **Masks** array. Set **Mask Index** to `0` to start with the first mask.
+
+    If you need a format conversion on the stored texture, assign a material to **Conversion Mat**.
+  </Step>
+  <Step title="Add a MaskSwitcher for runtime toggling (optional)">
+    Add a `MaskSwitcher` component to a GameObject in your scene. Set its **Mididmx** field to your MIDIDMX component. Optionally assign a UI **Button** to **Toggle UI** so players can see the current state visually.
+
+    Wire the button's **OnClick** event to call `MaskSwitcher._Toggle()`.
+  </Step>
+  <Step title="Enable masking">
+    To start with masking on by default, check **Enable Mask** in the MIDIDMX Inspector. You can also set `mididmx.enableMask = true` from any UdonSharp script at runtime.
+  </Step>
+</Steps>
+
+<Warning>
+  If `maskIndex` is out of range for the `masks` array, MIDIDMX falls back to writing its output directly as if masking were disabled. Make sure `maskIndex` is always a valid index.
+</Warning>

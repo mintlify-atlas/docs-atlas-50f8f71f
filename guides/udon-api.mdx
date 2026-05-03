@@ -1,0 +1,145 @@
+---
+title: "MIDIDMX Udon API: state queries, callbacks, masking"
+description: "Reference for GetState(), _RegisterEvent(), and enableMask — the public UdonSharp API for reacting to MIDIDMX connection changes at runtime."
+---
+
+MIDIDMX exposes a small public API that lets other UdonSharp behaviours in your world react to connection state changes and control masking at runtime. Use this API to drive UI indicators, trigger animations, or integrate MIDIDMX state into your own systems.
+
+## MIDIDMXMode enum
+
+The mode determines which lighting system's channel grid the shader uses.
+
+```csharp
+public enum MIDIDMXMode : int
+{
+    VRSL,             // Standard VRSL, up to 4 universes
+    VRSLNineUniverse, // Extended VRSL, up to 9 universes
+    MDMX,             // Current MDMX (128×128 grid)
+    MDMXOld,          // Legacy MDMX (13×315 grid)
+    VRSLVertical      // VRSL vertical channel layout
+}
+```
+
+Set the `mode` field on the MIDIDMX component in the Inspector. Changing it in the Inspector automatically updates the `_Mode` keyword on the render material.
+
+---
+
+## Methods
+
+### GetState()
+
+```csharp
+public bool GetState()
+```
+
+Returns the current connection state of MIDIDMX.
+
+- Returns `true` when MIDIDMX is active and receiving data from a gridnode.
+- Returns `false` when MIDIDMX is inactive or has lost the data stream (no keepalive received within the last 5 seconds).
+
+**Example:**
+
+```csharp
+bool isActive = mididmx.GetState();
+```
+
+---
+
+### _RegisterEvent()
+
+```csharp
+public void _RegisterEvent(Component obj, string callback)
+```
+
+Registers a UdonBehaviour to receive a callback whenever MIDIDMX's connection state changes — both when it becomes active and when it becomes inactive. Call `GetState()` inside your callback to determine the new state.
+
+<ParamField path="obj" type="Component" required>
+  The UdonBehaviour that should receive the callback. Pass `this` from the registering script.
+</ParamField>
+
+<ParamField path="callback" type="string" required>
+  The name of the public method on `obj` to call. Use `nameof()` to avoid typos.
+</ParamField>
+
+**Example:**
+
+```csharp
+// Register during Start or OnEnable
+mididmx._RegisterEvent(this, nameof(OnMIDIDMXStateChanged));
+
+// Called whenever MIDIDMX connects or disconnects
+public void OnMIDIDMXStateChanged()
+{
+    bool active = mididmx.GetState();
+    if (active)
+    {
+        // MIDIDMX is now receiving data
+    }
+    else
+    {
+        // MIDIDMX lost the data stream
+    }
+}
+```
+
+<Note>
+  Registrations are permanent for the lifetime of the session. There is no unregister method. If the registered object is destroyed or invalid, MIDIDMX skips it when dispatching events.
+</Note>
+
+---
+
+## Public fields
+
+### enableMask
+
+```csharp
+public bool enableMask
+```
+
+Controls whether multi-input masking is active. You can read and write this field at runtime from any UdonSharp script.
+
+Setting `enableMask = true` causes MIDIDMX to blend its output with the stored DMX texture using the currently selected mask. Setting it to `false` writes MIDIDMX output directly.
+
+See [Multi-input masking in MIDIDMX](/guides/multi-input-masking) for full details.
+
+---
+
+## Full usage example
+
+The following script registers for state callbacks, updates a UI text element, and toggles masking when MIDIDMX connects.
+
+```csharp
+using UdonSharp;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class MIDIDMXStatusDisplay : UdonSharpBehaviour
+{
+    public MIDIDMX mididmx;
+    public Text statusLabel;
+
+    void Start()
+    {
+        // Register for state change callbacks
+        mididmx._RegisterEvent(this, nameof(OnMIDIDMXStateChanged));
+
+        // Initialise display with current state
+        UpdateDisplay();
+    }
+
+    public void OnMIDIDMXStateChanged()
+    {
+        UpdateDisplay();
+    }
+
+    private void UpdateDisplay()
+    {
+        bool active = mididmx.GetState();
+        if (statusLabel != null)
+            statusLabel.text = active ? "MIDIDMX: Connected" : "MIDIDMX: Offline";
+
+        // Enable masking only when MIDIDMX is active
+        mididmx.enableMask = active;
+    }
+}
+```

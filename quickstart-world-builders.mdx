@@ -1,0 +1,51 @@
+---
+title: "Add MIDIDMX to your VRChat world as a world builder"
+description: "Install MIDIDMX via the VRChat Creator Companion, place the prefab in your scene, and configure the lighting mode to match VRSL or MDMX."
+---
+
+If you maintain a VRChat world that uses VRSL or MDMX for stage lighting, you can add MIDIDMX support in a few steps. Once installed, light programmers who join your world can connect their gridnode and get realtime DMX control without any changes to your video stream setup.
+
+<Steps>
+  <Step title="Add the package via Creator Companion">
+    Open the [VRChat Creator Companion](https://vpm.micksam7.com/) and add the MIDIDMX listing from `https://vpm.micksam7.com/`. Once added, install the **MIDIDMX** package into your project.
+  </Step>
+  <Step title="Drop the prefab into your scene">
+    Find the **MIDIDMX Prefab** in your Project window under the MIDIDMX package folder and drag it into your scene hierarchy.
+  </Step>
+  <Step title="Configure for your video player">
+    If your world uses **VideoTXL**, you're done — the prefab detects it automatically and no further configuration is needed.
+
+    For other setups, MIDIDMX needs a way to take over the DMX texture when a gridnode connects. You may need to add a toggle or a custom integration. If you run into this, [open an issue or PR](https://github.com/micksam7/VRC-MIDIDMX/issues) so the case can be handled in a future release.
+  </Step>
+  <Step title="Set the lighting mode">
+    Select the **MIDIDMX** object in your scene and look at the **DMX Configuration** section in the Inspector. Set **Mode** to match your world's lighting system:
+
+    | Mode | Use when |
+    |------|----------|
+    | `VRSL` | Your world uses VR Stage Lighting in standard mode |
+    | `VRSLNineUniverse` | Your world uses VRSL with 9-universe mode enabled |
+    | `MDMX` | Your world uses the current MDMX lighting system |
+    | `MDMXOld` | Your world uses a legacy MDMX layout |
+    | `VRSLVertical` | Your world uses the VRSL vertical texture variant |
+
+    Changing the mode in the Inspector automatically updates the render material to match.
+  </Step>
+  <Step title="Upload your world">
+    Build and upload the world through the VRChat SDK as normal. No additional build steps are required.
+  </Step>
+</Steps>
+
+## What happens when a gridnode connects
+
+When a light programmer joins your world and their gridnode sends the knock sequence, MIDIDMX activates automatically. The MIDIDMX logo in the scene turns green and the DMX texture is replaced with MIDIDMX's own render texture. While data is flowing, all DMX channels are driven by the gridnode.
+
+When data stops arriving — either because the programmer left or their software closed — MIDIDMX deactivates within 5 seconds and returns the original video texture.
+
+<Note>
+This takeover is local only. Other players in the world see the video-based DMX stream as usual. Only the player running a connected gridnode experiences the MIDIDMX-controlled lighting.
+</Note>
+
+## Next steps
+
+- [VRSL setup guide](/guides/vrsl-setup) — detailed configuration for VR Stage Lighting
+- [MDMX setup guide](/guides/mdmx-setup) — detailed configuration for MDMX

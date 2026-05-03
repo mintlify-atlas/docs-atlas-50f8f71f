@@ -1,0 +1,42 @@
+---
+title: "MIDIDMX-compatible gridnode software and references"
+description: "Known gridnodes implementing the MIDIDMX protocol — FGrid and HNode — plus the five requirements any compatible gridnode sender must fulfil."
+---
+
+A **gridnode** is any software that implements the MIDIDMX protocol to send DMX lighting data into a VRChat world. The following applications are known to implement the protocol correctly and can serve as references or starting points for your own implementation.
+
+<CardGroup cols={2}>
+  <Card title="FGrid" icon="grid" href="https://github.com/furality/furality-grid-node">
+    Gridnode by Furality. The reference implementation used in Furality VRChat events for live stage lighting.
+  </Card>
+  <Card title="HNode" icon="code" href="https://github.com/Happyrobot33/HNode">
+    Gridnode by Happyrobot33. Includes a well-documented MIDIDMX exporter that is a useful implementation reference.
+  </Card>
+</CardGroup>
+
+## HNode as a reference implementation
+
+HNode's [`MIDIDMX.cs`](https://github.com/Happyrobot33/HNode/blob/main/Assets/Plugin/Exporters/MIDIDMX.cs) exporter is particularly useful if you are building your own gridnode. It demonstrates:
+
+- Sending the knock sequence and waiting for log confirmation.
+- Encoding DMX channel/value pairs into MIDI Note On/Off messages using the bitwise algorithm.
+- The watchdog send-and-wait loop with log watching.
+- Bank switching for multi-universe setups.
+
+## What a gridnode must implement
+
+To be MIDIDMX-compatible, your gridnode must implement the following:
+
+1. **Knock sequence** — Send the three-value sequence (`101`, `120`, `107`) on CC channel 15, note 127 before sending any data, and wait for `[MIDIDMX] Unlocked and ready.` in the VRChat debug log.
+
+2. **Post-knock initialization** — After the knock, switch to bank 0, clear the world buffer, and issue a watchdog before sending DMX data.
+
+3. **Message encoding** — Encode each DMX channel/value pair into a MIDI Note On or Note Off message using the 19-bit bitwise encoding described in [Message encoding](/protocol/message-encoding).
+
+4. **Buffer management with watchdog** — Send no more than ~100 MIDI messages per batch, end each batch with a watchdog (CC channel 15, note 127, value 127), and pause sending until `MIDIREADY` appears in the VRChat debug log. See [Buffer management](/protocol/buffer-management).
+
+5. **Liveness** — Send a watchdog at least once every 5 seconds, even when DMX values are not changing, to keep MIDIDMX active.
+
+<Tip>
+  See [Example code](/protocol/example-code) for a complete C# implementation skeleton covering all of the above requirements.
+</Tip>

@@ -1,0 +1,48 @@
+---
+title: "Test MIDIDMX in Unity editor without uploading to VRChat"
+description: "Use the VRChat SDK MIDI utility and a log-watching gridnode to run MIDIDMX in Play mode, verifying channels before uploading your world."
+---
+
+You can test MIDIDMX directly in the Unity editor without uploading your world to VRChat. This is useful for verifying channel mapping, fixture responses, and masking behaviour during development. Editor testing requires a gridnode that supports editor log watching and a MIDI loopback device on your machine.
+
+## Prerequisites
+
+- A MIDI loopback device configured on your system. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with **feedback detection turned off** is recommended.
+- A gridnode that supports editor log watching, such as [FGrid](https://github.com/furality/furality-grid-node) or [HNode](https://github.com/Happyrobot33/HNode).
+- The VRChat SDK installed in your project.
+
+<Note>
+  Not all gridnodes support editor log watching. Check your gridnode's documentation to confirm. If it does not, you will need to upload the world to test.
+</Note>
+
+## How editor testing works
+
+In the VRChat editor, MIDI input goes through the VRChat SDK MIDI utility rather than through VRChat's runtime MIDI layer. Your gridnode monitors the Unity editor log for the `MIDIREADY` keepalive messages that MIDIDMX writes, which confirms the editor client is alive and ready to receive more data. This is the same handshake used in the shipped world.
+
+## Steps
+
+<Steps>
+  <Step title="Start your MIDI loopback">
+    Open loopMIDI (or your loopback software) and create a virtual port if you have not already. Make sure **feedback detection is disabled** in loopMIDI settings, otherwise the port will drop messages.
+  </Step>
+  <Step title="Configure the VRChat SDK MIDI utility">
+    In the Unity menu bar, go to **VRChat SDK → Utilities → Midi**. In the window that opens, select your loopback device from the input device list.
+
+    This tells the VRChat SDK to route MIDI input from that device into the running scene.
+  </Step>
+  <Step title="Start your gridnode in editor-log-watching mode">
+    Launch your gridnode software and configure it to watch the Unity editor log. Refer to your gridnode's documentation for the exact setting. The gridnode reads `MIDIREADY` lines from the log to pace its output.
+  </Step>
+  <Step title="Enter Play mode">
+    Press **Play** in the Unity editor. Your scene starts, MIDIDMX initialises, and the gridnode begins sending MIDI data through the loopback port.
+
+    When the knock sequence completes, the MIDIDMX logo material turns green and your VRSL or MDMX fixtures update in the Scene and Game views.
+  </Step>
+  <Step title="Verify fixture output">
+    Trigger cues from your lighting software and confirm that the DMX render texture updates correctly. You can inspect the render texture in the Unity **Inspector** by selecting the **DMXTexture** asset.
+  </Step>
+</Steps>
+
+<Tip>
+  If MIDI data is not reaching the editor, double-check that the loopback port name in loopMIDI matches the device you selected in **VRChat SDK → Utilities → Midi**. Names are case-sensitive.
+</Tip>

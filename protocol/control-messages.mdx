@@ -1,0 +1,65 @@
+---
+title: "MIDIDMX MIDI CC control messages: complete reference"
+description: "Complete reference for CC channel 15, note 127 control messages: bank switching (0–7), buffer clear (100), watchdog (127), and the knock sequence values."
+---
+
+All MIDIDMX control messages are standard MIDI **Control Change** messages sent on **channel 15**, **note (controller number) 127**. The data value selects the action. Any Control Change message on channel 15 with a controller number other than 127 is ignored by MIDIDMX.
+
+## Value 0–7: Bank switching
+
+<ParamField path="value" type="number" default="0">
+  Selects the active data bank. Valid values are `0` through `7`.
+</ParamField>
+
+MIDIDMX stores DMX channel data in 8 independent banks of 2048 channels each. Sending a value of `0`–`7` immediately switches the active bank. All subsequent Note On and Note Off data messages write into the selected bank until you switch again.
+
+| Bank | DMX channels |
+|---|---|
+| 0 | 0–2047 |
+| 1 | 2048–4095 |
+| 2 | 4096–6143 |
+| 3 | 6144–8191 |
+| 4 | 8192–10239 |
+| 5 | 10240–12287 |
+| 6 | 12288–14335 |
+| 7 | 14336–16383 |
+
+When MIDIDMX receives a bank switch, it writes `MIDIBLOCK<n>` (e.g., `MIDIBLOCK0`) to the VRChat debug log to confirm the switch.
+
+<Note>
+  Banks beyond 0 require the 9-Universe VRSL mode or MDMX to render correctly. Standard 4-universe VRSL only uses bank 0.
+</Note>
+
+## Value 100: Clear world buffer
+
+<ParamField path="value" type="number">
+  Send `100` to clear all stored DMX values.
+</ParamField>
+
+Sending value `100` resets every channel across all 8 banks to `0`, effectively blacking out the entire DMX grid. Use this on initial connection to ensure you start from a clean state rather than whatever values were last written.
+
+## Value 127: Watchdog / acknowledge
+
+<ParamField path="value" type="number">
+  Send `127` to trigger the watchdog acknowledgement.
+</ParamField>
+
+Sending value `127` causes MIDIDMX to:
+
+1. Update its internal `lastUpdate` timestamp, keeping the 5-second liveness timer alive.
+2. Write `MIDIREADY` to the VRChat debug log.
+
+Your gridnode must watch the debug log for `MIDIREADY` and **pause sending data** until a new `MIDIREADY` line appears. Send a watchdog at the end of every batch of ~100 data messages. See [Buffer management](/protocol/buffer-management) for the full pattern.
+
+## Reserved values
+
+All values not listed above (1–99, 101–126) are currently reserved and have no defined behavior. Do not send them as control messages — some values overlap with the [knock sequence](/protocol/knocking), which uses values `101`, `120`, and `107`.
+
+## Quick reference table
+
+| CC value | Action | Log output |
+|---|---|---|
+| 0–7 | Switch to bank N | `MIDIBLOCK<n>` |
+| 100 | Clear all channel data | _(none)_ |
+| 101, 120, 107 | Knock sequence values (must be in order) | `[MIDIDMX] Unlocked and ready.` |
+| 127 | Watchdog / acknowledge | `MIDIREADY` |

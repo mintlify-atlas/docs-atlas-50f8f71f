@@ -1,0 +1,90 @@
+---
+title: "How MIDIDMX encodes DMX channel data into MIDI messages"
+description: "How MIDIDMX packs an 11-bit DMX channel address and 8-bit value into 19 bits across MIDI channel, note, velocity, and Note On/Off type fields."
+---
+
+MIDIDMX encodes each DMX channel update as a single MIDI Note On or Note Off message. The encoding packs an 11-bit DMX channel address and an 8-bit DMX value into the 19 bits available across a MIDI message's channel, note number, and velocity fields — plus the Note On/Off type bit.
+
+## Available bits in a MIDI message
+
+A standard MIDI message gives you:
+
+| Field | Width | Range |
+|---|---|---|
+| Channel | 4 bits | 0–15 |
+| Note number | 7 bits | 0–127 |
+| Velocity | 7 bits | 0–127 |
+| Note type (On vs Off) | 1 bit | 0 or 1 |
+| **Total** | **19 bits** | — |
+
+MIDIDMX uses all 19 of these bits.
+
+## The 19-bit layout
+
+Those 19 bits are divided as:
+
+```
+C c c c c c c c c c c V V V V V V V V
+^                     ^
+|                     8-bit DMX value (0–255)
+11-bit DMX channel (0–2047)
+```
+
+The most-significant bit `C` is carried by the **Note type**: Note On encodes `C = 0` (channel 0–1023), Note Off encodes `C = 1` (channel 1024–2047). The remaining 10 channel bits and the 8 value bits are distributed across the MIDI channel, note number, and velocity fields.
+
+## Encoding algorithm
+
+```csharp
+int dmxChannel; // input DMX channel [with universes combined in]
+int dmxValue;   // input DMX value
+
+// Goal:
+// c is channel
+// v is value
+// Message: cccccccccccvvvvvvvv
+
+// if True, this is a Note Off event ( Cccccccccccvvvvvvvv )
+bool midiNoteType = dmxChannel > 1024 ? true : false;
+// shift channel 6 bits to the left and limit to only the remaining 4 bits. ( cCCCCccccccvvvvvvvv )
+int midiChannel = ((dmxChannel >> 6) & 0xF);
+// shift channel 1 bit to the right, limit to 6 bits; shift value 7 bits to the left and limit to 1 bit; add both together
+int midiNoteNumber = (((dmxChannel << 1) & 0x7F) + ((dmxValue >> 7) & 0x1));
+// limit value to 7 bits. ( cccccccccccvVVVVVVV )
+int midiVelocity = (dmxValue & 0x7F);
+```
+
+Send `midiNoteType == false` as a **Note On** message, and `midiNoteType == true` as a **Note Off** message.
+
+## Decoding in MIDIDMX
+
+MIDIDMX reverses the encoding in its `MidiNoteOn` and `MidiNoteOff` handlers:
+
+```csharp
+// Note On: channel 0–1023
+public override void MidiNoteOn(int channel, int number, int velocity)
+{
+    int address = (channel << 6) + ((number >> 1) & 0xFF);
+    velocity += (number << 7) & 0xFF;
+    data[dataBlock][address] = velocity;
+}
+
+// Note Off: channel 1024–2047
+public override void MidiNoteOff(int channel, int number, int velocity)
+{
+    int address = (channel << 6) + ((number >> 1) & 0xFF) + 1024;
+    velocity += (number << 7) & 0xFF;
+    data[dataBlock][address] = velocity;
+}
+```
+
+The decoder reconstructs the 8-bit value by combining the high bit from the note number with the 7 low bits from velocity.
+
+## Channel capacity and bank switching
+
+With 11 bits, a single bank covers **2048 DMX channels** (channels 0–2047). To address more channels, MIDIDMX supports up to **8 banks**, giving a total of **16,384 addressable channels** (8 × 2048).
+
+Select a bank before sending data to it using a [bank-switch control message](/protocol/control-messages). Channels in higher banks require the 9-Universe VRSL mode or MDMX to be rendered correctly.
+
+<Note>
+  DMX universes are combined into a flat channel space before encoding. Universe 1 is channels 0–511, Universe 2 is channels 512–1023, and so on. Your gridnode is responsible for flattening universe/channel pairs into a single `dmxChannel` integer before calling the encoder.
+</Note>

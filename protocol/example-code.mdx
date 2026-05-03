@@ -1,0 +1,172 @@
+---
+title: "Building a MIDIDMX-compatible gridnode sender in C#"
+description: "Step-by-step C# example covering the knock sequence, post-knock init, 19-bit DMX encoding, log-watching for MIDIREADY, and batched DMX sends."
+---
+
+The following example walks through building a complete MIDIDMX protocol sender in C#. It covers the knock sequence, post-knock initialization, DMX-to-MIDI encoding, the watchdog loop, and liveness keepalive. Use this as a skeleton for your own gridnode exporter.
+
+<Note>
+  For a complete, production-tested implementation, see [HNode's MIDIDMX.cs](https://github.com/Happyrobot33/HNode/blob/main/Assets/Plugin/Exporters/MIDIDMX.cs) exporter by Happyrobot33.
+</Note>
+
+<Steps>
+  <Step title="Send the knock sequence">
+    Send three Control Change messages on channel 15, note 127, with values `101`, `120`, `107` in exact order. Wait for `[MIDIDMX] Unlocked and ready.` in the VRChat debug log before continuing.
+
+    ```csharp
+    void SendKnock()
+    {
+        // All control messages use CC channel 15, note 127
+        SendMidiCC(channel: 15, note: 127, value: 101);
+        SendMidiCC(channel: 15, note: 127, value: 120);
+        SendMidiCC(channel: 15, note: 127, value: 107);
+
+        // Block until MIDIDMX confirms activation
+        WaitForLogLine("[MIDIDMX] Unlocked and ready.");
+    }
+    ```
+  </Step>
+
+  <Step title="Initialize: bank, clear, watchdog">
+    After the knock, select bank 0, clear all channel data, and wait for the first `MIDIREADY` before sending any DMX updates.
+
+    ```csharp
+    void Initialize()
+    {
+        // Select bank 0 (channels 0–2047)
+        SendMidiCC(channel: 15, note: 127, value: 0);
+
+        // Zero out all stored channel values
+        SendMidiCC(channel: 15, note: 127, value: 100);
+
+        // Confirm buffer is clear
+        SendMidiCC(channel: 15, note: 127, value: 127);
+        WaitForLogLine("MIDIREADY");
+    }
+    ```
+  </Step>
+
+  <Step title="Encode a DMX channel/value pair">
+    Pack the 11-bit DMX channel and 8-bit DMX value into the 19-bit MIDI message space using bitwise operations. The Note On/Off type carries the most-significant channel bit.
+
+    ```csharp
+    struct MidiMessage
+    {
+        public bool isNoteOff; // true = Note Off, false = Note On
+        public int channel;    // 0–15
+        public int note;       // 0–127
+        public int velocity;   // 0–127
+    }
+
+    MidiMessage EncodeDmx(int dmxChannel, int dmxValue)
+    {
+        // Channels >= 1024 use Note Off to carry the MSB
+        bool midiNoteType = dmxChannel > 1024;
+
+        // Upper 4 bits of the 10-bit channel remainder → MIDI channel
+        int midiChannel = (dmxChannel >> 6) & 0xF;
+
+        // Lower 6 bits of channel (shifted left 1) + high bit of value → MIDI note
+        int midiNoteNumber = ((dmxChannel << 1) & 0x7F) + ((dmxValue >> 7) & 0x1);
+
+        // Lower 7 bits of value → MIDI velocity
+        int midiVelocity = dmxValue & 0x7F;
+
+        return new MidiMessage
+        {
+            isNoteOff  = midiNoteType,
+            channel    = midiChannel,
+            note       = midiNoteNumber,
+            velocity   = midiVelocity
+        };
+    }
+    ```
+  </Step>
+
+  <Step title="Watch VRChat log for MIDIREADY">
+    Open the VRChat debug log file and tail it for new lines. Your watchdog wait blocks until a new `MIDIREADY` line appears after the log position recorded before sending the batch.
+
+    ```csharp
+    string logPath = GetVRChatLogPath(); // platform-specific
+    long lastPosition = 0;
+
+    void WaitForLogLine(string marker)
+    {
+        using var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        stream.Seek(lastPosition, SeekOrigin.Begin);
+
+        while (true)
+        {
+            using var reader = new StreamReader(stream, leaveOpen: true);
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                lastPosition = stream.Position;
+                if (line.Contains(marker))
+                    return;
+            }
+            Thread.Sleep(10); // poll every 10 ms
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Send a block of DMX updates">
+    Batch your DMX channel updates into groups of ~100 messages. Issue a watchdog at the end of each batch and wait for `MIDIREADY` before sending the next batch. Send a watchdog at least every 5 seconds even when no values change.
+
+    ```csharp
+    const int BATCH_SIZE = 100;
+
+    void SendDmxUpdates(IEnumerable<(int channel, int value)> updates)
+    {
+        int sent = 0;
+
+        foreach (var (dmxChannel, dmxValue) in updates)
+        {
+            MidiMessage msg = EncodeDmx(dmxChannel, dmxValue);
+
+            if (msg.isNoteOff)
+                SendMidiNoteOff(msg.channel, msg.note, msg.velocity);
+            else
+                SendMidiNoteOn(msg.channel, msg.note, msg.velocity);
+
+            sent++;
+
+            if (sent >= BATCH_SIZE)
+            {
+                SendMidiCC(channel: 15, note: 127, value: 127); // watchdog
+                WaitForLogLine("MIDIREADY");
+                sent = 0;
+            }
+        }
+
+        // Final watchdog for the last partial batch
+        if (sent > 0)
+        {
+            SendMidiCC(channel: 15, note: 127, value: 127);
+            WaitForLogLine("MIDIREADY");
+        }
+    }
+    ```
+  </Step>
+</Steps>
+
+## Putting it together
+
+```csharp
+// Full connection and send sequence
+SendKnock();
+Initialize();
+
+// Send your DMX frame
+var frame = BuildDmxFrame(); // returns IEnumerable<(int channel, int value)>
+SendDmxUpdates(frame);
+
+// Keep MIDIDMX alive between frames (call at least every 5 s)
+SendMidiCC(channel: 15, note: 127, value: 127);
+WaitForLogLine("MIDIREADY");
+```
+
+<Warning>
+  The helper methods `SendMidiCC`, `SendMidiNoteOn`, `SendMidiNoteOff`, and `GetVRChatLogPath` are platform-dependent stubs. Use your MIDI library of choice (e.g., NAudio, RtMidi.Core, or a system MIDI API) and locate the VRChat log at `%LOCALAPPDATA%Low\VRChat\VRChat\` on Windows.
+</Warning>

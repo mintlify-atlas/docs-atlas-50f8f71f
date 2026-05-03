@@ -1,0 +1,62 @@
+---
+title: "Send realtime DMX into VRChat as a light programmer"
+description: "Install loopMIDI, set the VRChat --midi= launch option, start your gridnode, and connect to a world with MIDIDMX for live DMX control."
+---
+
+MIDIDMX lets you send DMX data from your local lighting software into VRChat in realtime. Your gridnode runs on your machine, sends encoded DMX values over a virtual MIDI device, and VRChat picks them up and applies them to the world's lighting — all with low latency and no video encoding.
+
+## Prerequisites
+
+- A compatible gridnode application: [FGrid](https://github.com/furality/furality-grid-node) or [HNode](https://github.com/Happyrobot33/HNode)
+- A MIDI loopback application (see step 1 below)
+- A VRChat world that has MIDIDMX installed
+
+<Steps>
+  <Step title="Install loopMIDI and disable feedback detection">
+    Download and install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html). Create a virtual MIDI port and note the exact name you give it.
+
+    In loopMIDI, open the settings and **disable feedback detection**. This is required — loopMIDI's feedback detection will drop MIDI messages that loop back, which breaks the connection.
+
+    <Warning>
+      If feedback detection is left enabled, loopMIDI will silently discard messages that pass through the virtual device. MIDIDMX will not receive data and will not activate. Always disable feedback detection before starting your session.
+    </Warning>
+  </Step>
+  <Step title="Launch VRChat with the MIDI launch option">
+    Add the following to your VRChat launch options, replacing `<device-name>` with the exact name of your loopMIDI device:
+
+    ```
+    --midi=<device-name>
+    ```
+
+    You can set launch options in Steam by right-clicking VRChat, selecting **Properties**, and entering the option in the **Launch Options** field. VRChat must be launched *after* loopMIDI is running.
+  </Step>
+  <Step title="Start your gridnode software">
+    Launch your gridnode application (FGrid, HNode, or another compatible implementation). Configure it to send output to your loopMIDI virtual device.
+
+    Make sure your gridnode is running before you load into a world — it needs to be ready to send the knock sequence as soon as the world finishes loading.
+  </Step>
+  <Step title="Load into a world with MIDIDMX">
+    Join a VRChat world that has MIDIDMX installed. The world builder can confirm this, or you can check the world's description for MIDIDMX compatibility.
+  </Step>
+  <Step title="Wait for the automatic connection">
+    Your gridnode sends the knock sequence automatically when it detects VRChat is ready. You do not need to do anything manually.
+
+    When MIDIDMX receives the full knock, it activates: the MIDIDMX logo in the world turns **green** and the DMX texture is replaced with MIDIDMX's render texture. Your lighting software is now in control of the DMX channels in realtime.
+  </Step>
+</Steps>
+
+## What happens after activation
+
+Once connected, your gridnode encodes DMX channel values as MIDI Note On and Note Off messages and sends them continuously. MIDIDMX decodes these each frame and renders them into the world's DMX texture using a shader.
+
+Your gridnode also sends a periodic ping every few seconds. If MIDIDMX stops receiving pings for more than 5 seconds — for example if your software closes or your machine sleeps — it deactivates and restores the original video texture. The logo returns to white.
+
+To reconnect, your gridnode just needs to send the knock sequence again.
+
+<Note>
+Only you see the MIDIDMX-controlled lighting. Other players in the world see the normal video-based DMX stream. MIDIDMX is a local preview tool, not a broadcast mechanism.
+</Note>
+
+## Troubleshooting
+
+If MIDIDMX isn't activating, see the [MIDI troubleshooting guide](/troubleshooting/midi-issues) for common causes and fixes.

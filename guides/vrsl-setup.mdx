@@ -1,0 +1,68 @@
+---
+title: "Configure MIDIDMX for VR Stage Lighting (VRSL) worlds"
+description: "Configure MIDIDMX for standard VRSL, 9-universe, and vertical modes — including texture readback setup and the Find Components shortcut."
+---
+
+VR Stage Lighting (VRSL) is a popular DMX lighting system for VRChat worlds. MIDIDMX supports two VRSL variants: the standard mode covering up to four universes, and a nine-universe mode for larger rigs. This guide walks you through configuring MIDIDMX for either variant and explains how the texture swap mechanism works under the hood.
+
+## VRSL modes
+
+MIDIDMX exposes the following VRSL-compatible modes through the `MIDIDMXMode` enum:
+
+| Mode | Description |
+|------|-------------|
+| `VRSL` | Standard VRSL. Supports up to 4 DMX universes. |
+| `VRSLNineUniverse` | Extended VRSL. Supports up to 9 DMX universes. |
+| `VRSLVertical` | VRSL with a vertical channel layout (VRSLV). |
+
+## Shader channel spacing
+
+The MIDIDMX shader maps UV coordinates to DMX channel numbers using fixed spacing constants. For VRSL modes these values are:
+
+| Mode | X spacing | Y spacing |
+|------|-----------|-----------|
+| VRSL / VRSLNineUniverse | 13 | 120 |
+| VRSLVertical | 13 | 67.5 |
+
+These constants are baked into the shader (`VRSLSPACINGX`, `VRSLSPACINGY`, `VRSLVSPACINGX`, `VRSLVSPACINGY`) and do not need to be changed.
+
+VRSL modes also apply a 520-channel separation adjustment (rather than the standard 512) to align with how VRSL lays out its universes. MDMX modes skip this adjustment.
+
+## Texture readback
+
+VRSL uses a GPU readback component (`VRSL_GPUReadBack`) that holds a reference to the active DMX texture. When MIDIDMX activates, it swaps that texture for its own internal render texture so the VRSL fixtures read MIDIDMX data instead of the video stream. When MIDI data stops, MIDIDMX restores the original texture automatically.
+
+The `vrslReadback` field on the MIDIDMX component holds the reference to `VRSL_GPUReadBack`. You can populate this manually or use the **Find Components** button in the Inspector to let MIDIDMX detect it automatically via reflection.
+
+## Setup steps
+
+<Steps>
+  <Step title="Set the mode in the Inspector">
+    Select the MIDIDMX GameObject in your scene. In the Inspector, find the **DMX Configuration** section and set **Mode** to `VRSL`, `VRSLNineUniverse`, or `VRSLVertical` depending on your VRSL installation.
+
+    Changing the mode updates the `_Mode` keyword on the **MIDIDMXRenderMat** material automatically.
+  </Step>
+  <Step title="Auto-detect VRSL readback">
+    Click the **Find Components** button at the top of the MIDIDMX Inspector. MIDIDMX searches the scene for a `VRSL_GPUReadBack` component and populates the **vrslReadback** field.
+
+    If the button logs `VRSL Readback not installed` or `No VRSL Readback found in scene`, check that the VRSL package is imported and a VRSL readback object exists in the scene.
+  </Step>
+  <Step title="Verify the render texture">
+    Confirm that the **DMXTexture** field points to the same render texture your VRSL fixtures sample from. MIDIDMX blits its output into this texture every frame while active.
+  </Step>
+  <Step title="Test in-world">
+    Upload the world or test in the editor (see [Test MIDIDMX in the Unity editor](/guides/editor-testing)). When your gridnode connects and sends data, the MIDIDMX logo indicator turns green and your VRSL fixtures respond to DMX values in realtime.
+  </Step>
+</Steps>
+
+## VideoTXL integration
+
+If your world uses [VideoTXL](https://github.com/vrctxl/VideoTXL) as the video player, drop the MIDIDMX prefab into the scene alongside the VideoTXL prefab and upload. The default execution order (`[DefaultExecutionOrder(1)]`) ensures MIDIDMX runs after the video player so the texture swap happens at the correct time.
+
+<Note>
+  Other video player setups may need a manual toggle or a different integration approach. If you run into a case like this, open an issue on the [MIDIDMX GitHub repository](https://github.com/micksam7/VRC-MIDIDMX/issues).
+</Note>
+
+## VRSLVertical mode
+
+`VRSLVertical` (shader keyword `_MODE_VRSLV`) uses a taller vertical channel grid (Y spacing 67.5 versus 120). Use this mode only if your VRSL installation specifically uses the vertical fixture layout. The texture swap and readback mechanism work identically to the standard VRSL mode.

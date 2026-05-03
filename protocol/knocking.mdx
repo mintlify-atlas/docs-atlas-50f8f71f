@@ -1,0 +1,77 @@
+---
+title: "MIDIDMX knock sequence: how to activate the connection"
+description: "Send CC values 101, 120, 107 in order on channel 15 note 127 to activate MIDIDMX, then initialize with bank select, buffer clear, and watchdog."
+---
+
+MIDIDMX does not activate the moment it receives MIDI data. Instead, it requires a specific **knock sequence** before it will accept DMX updates. This prevents random MIDI instruments, keyboards, or other devices present in a VRChat world from accidentally triggering the lighting system.
+
+## The knock sequence
+
+Send three consecutive MIDI Control Change messages on **channel 15**, **note 127**, with values in this exact order:
+
+| Step | CC value |
+|---|---|
+| 1 | `101` |
+| 2 | `120` |
+| 3 | `107` |
+
+Any deviation — wrong value, wrong order, or any interrupting Control Change on channel 15 / note 127 with an unrecognized value — resets the knock state back to step 1. You must send all three values in sequence without interruption.
+
+<Note>
+  The knock sequence only works while MIDIDMX is **inactive**. Once MIDIDMX is already active (e.g., another gridnode connected first), it will not re-process the knock.
+</Note>
+
+## What happens after a successful knock
+
+When MIDIDMX receives all three knock values in order, it calls `MidiStart()`, which:
+
+1. Sets internal state to active.
+2. Writes `[MIDIDMX] Unlocked and ready.` to the VRChat debug log.
+3. Sets the logo material color to **green**.
+4. Swaps the VRSL readback texture to MIDIDMX's internal render texture, so lighting output is driven by incoming MIDI data instead of a video stream.
+
+Your gridnode can watch for `[MIDIDMX] Unlocked and ready.` in the log to confirm the knock succeeded.
+
+## Post-knock initialization
+
+After a successful knock, perform these three steps before sending any DMX data:
+
+<Steps>
+  <Step title="Switch to bank 0">
+    Send a Control Change on channel 15, note 127, value `0` to ensure you start in bank 0 and MIDIDMX logs `MIDIBLOCK0`.
+  </Step>
+  <Step title="Clear the world buffer">
+    Send value `100` to zero out all channel data across all banks. This prevents stale values from a previous session from affecting your output.
+  </Step>
+  <Step title="Send a watchdog">
+    Send value `127` and wait for `MIDIREADY` in the log to confirm the buffer is clear and MIDIDMX is ready to receive data.
+  </Step>
+</Steps>
+
+## Example: knock and initialize
+
+```csharp
+// Step 1: Send the knock sequence
+SendMidiControlChange(15, 127, 101);
+SendMidiControlChange(15, 127, 120);
+SendMidiControlChange(15, 127, 107);
+
+// Wait for confirmation in VRChat log
+WaitForLogLine("[MIDIDMX] Unlocked and ready.");
+
+// Step 2: Switch to bank 0
+SendMidiControlChange(15, 127, 0);
+
+// Step 3: Clear world buffer
+SendMidiControlChange(15, 127, 100);
+
+// Step 4: Send watchdog and wait for ready confirmation
+SendMidiControlChange(15, 127, 127);
+WaitForLogLine("MIDIREADY");
+
+// MIDIDMX is now active and ready to receive DMX data
+```
+
+<Warning>
+  Do not start sending DMX data before the post-knock initialization is complete. Sending data before clearing the buffer may render stale channel values from a previous session.
+</Warning>
